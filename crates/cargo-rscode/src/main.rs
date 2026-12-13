@@ -77,6 +77,9 @@ mod report;
 mod shells;
 mod ui;
 
+use clap::error::ContextKind;
+use clap::error::ContextValue;
+use clap::error::ErrorKind;
 use clap_complete::CompleteEnv;
 use std::process::ExitCode;
 use ui::Ui;
@@ -102,7 +105,18 @@ fn main() -> ExitCode {
 		false => cli::BIN_NAME.to_owned(),
 	};
 	let command = cli::cli().color(cli::color_choice(&args)).bin_name(bin_name);
-	let matches = command.try_get_matches_from(args).unwrap_or_else(|error| error.exit());
+	let matches = command.try_get_matches_from(args).unwrap_or_else(|mut error| {
+		// All subcommands accept package selection. Only the parent rejects it as an unknown argument.
+		if error.kind() == ErrorKind::UnknownArgument
+			&& let Some(ContextValue::String(flag)) = error.get(ContextKind::InvalidArg)
+			&& matches!(flag.as_str(), "-p" | "--package")
+		{
+			let tip = "place `-p` or `--package` after the subcommand, as in `cargo rscode fmt -p my_crate --check`";
+			error.insert(ContextKind::Suggested, ContextValue::StyledStrs(vec![tip.into()]));
+		}
+
+		error.exit()
+	});
 
 	// `subcommand_required` has clap refuse a missing subcommand
 	let Some((name, matches)) = matches.subcommand() else {

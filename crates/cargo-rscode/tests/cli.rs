@@ -321,6 +321,26 @@ fn usage_names_the_invocation() {
 }
 
 #[test]
+fn package_before_subcommand_suggests_the_correct_order() {
+	for args in [
+		&["rscode", "-p", "demo", "fmt", "--check"][..],
+		&["--package", "demo", "fmt", "--check"],
+		&["--package=demo", "find", "add"],
+	] {
+		let misplaced = run(&fixture(), args);
+
+		assert_eq!(misplaced.code, Some(2), "{args:?}");
+		assert!(misplaced.stderr.contains("after the subcommand"), "{misplaced:#?}");
+		assert!(misplaced.stderr.contains("cargo rscode fmt -p my_crate --check"), "{misplaced:#?}");
+	}
+
+	let conflict = run(&fixture(), &["fmt", "-p", "demo", "--all", "--check"]);
+
+	assert_eq!(conflict.code, Some(2));
+	assert!(!conflict.stderr.contains("after the subcommand"), "{conflict:#?}");
+}
+
+#[test]
 fn usage_errors_exit_with_2() {
 	let typo = run(&fixture(), &["rscode", "fnd"]);
 
